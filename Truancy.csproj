@@ -9,10 +9,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Remove="Truancy.Tests/**" />
+    <Compile Remove="Truancy.IntegrationTests/**" />
   </ItemGroup>
 
 </Project>
