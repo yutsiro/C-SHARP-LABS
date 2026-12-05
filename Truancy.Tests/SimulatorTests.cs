@@ -69,14 +69,30 @@ public sealed class SimulatorTests
     [Fact]
     public void SkipAndAsked_ExpelsAndResetsPleasure()
     {
+        const int expulsionDay = 6;
         var history = new History();
-        var simulator = Create(Subject.Calculus, SkipOnly(Subject.Calculus), new FakeRandom().AddDouble(0.25), history);
+        var random = new FakeRandom();
+        for (var day = 1; day < expulsionDay; day++)
+        {
+            random.AddDouble(0.75);
+        }
+
+        random.AddDouble(0.25);
+        var simulator = Create(Subject.Calculus, SkipOnly(Subject.Calculus), random, history);
+
+        for (var day = 1; day < expulsionDay; day++)
+        {
+            simulator.AdvanceDay();
+        }
+
+        Assert.False(simulator.Expelled);
+        Assert.Equal(10, simulator.TotalPleasure);
 
         simulator.AdvanceDay();
 
         Assert.True(simulator.Expelled);
         Assert.Equal(0, simulator.TotalPleasure);
-        Assert.Equal(1, simulator.ExpulsionDay);
+        Assert.Equal(expulsionDay, simulator.ExpulsionDay);
     }
 
     [Fact]
