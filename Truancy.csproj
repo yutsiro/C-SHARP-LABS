@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Remove="Truancy.Tests/**" />
     <Compile Remove="Truancy.IntegrationTests/**" />
+    <Compile Remove="HttpServices/**" />
   </ItemGroup>
 
 </Project>
