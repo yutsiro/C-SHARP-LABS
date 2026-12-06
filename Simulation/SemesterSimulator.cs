@@ -61,33 +61,34 @@ public sealed class SemesterSimulator
             .ToDictionary(pair => pair.First, pair => pair.Second);
 
         var todayAsked = new Dictionary<Subject, bool>();
-        var skipped = 0;
+        var pleasure = new DayPleasure();
 
         foreach (var subject in Subjects.All)
         {
             var willAsk = _teachers[subject].WillAsk(_yesterdayAsked, _random);
             todayAsked[subject] = willAsk;
 
-            if (decision[subject])
+            var attended = decision[subject];
+            pleasure.RecordLesson(attended, willAsk);
+            if (attended)
             {
                 _historyWriter.RecordAttended(_day, subject, willAsk);
-            }
-            else if (willAsk)
-            {
-                _expelled = true;
-                _expulsionDay = _day;
-                _totalPleasure = 0;
-                _historyWriter.RecordSkipped(_day, subject);
-                return;
             }
             else
             {
                 _historyWriter.RecordSkipped(_day, subject);
-                skipped++;
+            }
+
+            if (pleasure.Expelled)
+            {
+                _expelled = true;
+                _expulsionDay = _day;
+                _totalPleasure = 0;
+                return;
             }
         }
 
-        _totalPleasure += 1 + skipped;
+        _totalPleasure += pleasure.Total;
         _yesterdayAsked = todayAsked;
     }
 }

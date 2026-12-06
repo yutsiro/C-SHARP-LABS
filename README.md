@@ -1,62 +1,52 @@
 # Мастер прогулов 80-го уровня
 
-Лабораторные 1–6. Консольная симуляция использует Generic Host, EF Core и PostgreSQL.
+Симулятор семестра из 100 дней. Студент решает, какие пары пропустить, чтобы набрать максимум удовольствия и не вылететь. Для запуска нужен .NET 8 SDK. Команды ниже выполняются в PowerShell из папки `Truancy`.
 
-Создайте отдельную пустую базу PostgreSQL и задайте строку подключения. При первом запуске EF Core создаст таблицы из модели.
+## Лабы 1–4. Консоль и PostgreSQL
+
+| Команда | Режим |
+| --- | --- |
+| `dotnet run -- --console` | Один семестр без БД, итог в конце |
+| `dotnet run -- --host` | Generic Host без БД, новый день каждые 5 секунд до вылета или остановки |
+| `dotnet run` | Новый семестр с сохранением в PostgreSQL |
+| `dotnet run -- --continue` | Продолжить последний незавершённый семестр |
+
+Для лабы 4 создайте пустую БД `truancy`. EF Core создаст таблицы при первом запуске.
 
 ```powershell
-$env:ConnectionStrings__Truancy = 'Host=localhost;Database=truancy;Username=postgres;Password=your_password'
-dotnet run
+$env:ConnectionStrings__Truancy = 'Host=localhost;Port=5432;Database=truancy;Username=postgres;Password=your_password'
 ```
 
-| Команда | Что делает |
-| --- | --- |
-| `dotnet run -- --console` | Прогнать один семестр и вывести итог без PostgreSQL |
-| `dotnet run -- --host` | Запустить Generic Host без PostgreSQL, по одному дню каждые пять секунд до вылета или ручной остановки |
-| `dotnet run` | Начать новый семестр со случайно выбранными правилами преподавателей |
-| `dotnet run -- --continue` | Продолжить последний незавершённый семестр со следующего дня |
-| `Ctrl+C` или любая клавиша | Остановить симуляцию |
-| `dotnet test Truancy.Tests` | Запустить unit-тесты |
-| `dotnet test Truancy.IntegrationTests` | Проверить сохранение и продолжение на PostgreSQL |
+## Лабы 5–6. HTTP-сервисы и очередь
 
-Прогресс и наблюдения записываются вместе после каждого дня. Семестр заканчивается при вылете или после 100 дней. Если незавершённых семестров нет, режим продолжения выводит сообщение об ошибке.
+В лабе 5 История хранит результаты в памяти. Перед запуском снимите настройку очереди командой `Remove-Item Env:QueueConnection -ErrorAction SilentlyContinue`. Для лабы 6 создайте отдельную БД `truancy_queue` и задайте строку подключения **до запуска сервисов**. Если PostgreSQL работает в контейнере, укажите опубликованный порт.
 
-Интеграционные тесты по умолчанию поднимают PostgreSQL 16 через Docker. Для запуска на имеющемся PostgreSQL задайте `TRUANCY_TEST_POSTGRES` со строкой подключения. Тесты создадут отдельную временную базу, поэтому пользователю PostgreSQL нужно право создавать базы.
+```powershell
+$env:QueueConnection = 'Host=localhost;Port=5432;Database=truancy_queue;Username=postgres;Password=your_password'
+```
 
-## Лаба 5. HTTP-сервисы
-
-Из папки проекта соберите сервисы и запустите Историю и шесть экземпляров Преподавателя. Эти команды PowerShell используют порты 5100–5106.
+Соберите Историю и Преподавателя, затем запустите их на портах 5100–5106.
 
 ```powershell
 dotnet build HttpServices/History
 dotnet build HttpServices/Teacher
-dotnet build HttpServices/Student
-
 Start-Process dotnet -ArgumentList 'HttpServices/History/bin/Debug/net8.0/Truancy.HttpHistory.dll'
-$subjects = 'Calculus', 'LinearAlgebra', 'DiscreteMath', 'Programming', 'Physics', 'English'
-foreach ($subject in $subjects) {
-    Start-Process dotnet -ArgumentList 'HttpServices/Teacher/bin/Debug/net8.0/Truancy.HttpTeacher.dll', '--Subject', $subject
+foreach ($subject in 'Calculus','LinearAlgebra','DiscreteMath','Programming','Physics','English') {
+    Start-Process dotnet -ArgumentList 'HttpServices/Teacher/bin/Debug/net8.0/Truancy.HttpTeacher.dll','--Subject',$subject
 }
 ```
 
-Когда сервисы запустятся, запустите Студента.
+Когда сервисы запустятся, выполните `dotnet run --project HttpServices/Student`. Для быстрого прогона добавьте `-- --DayIntervalMilliseconds 0`. Остановка — `Ctrl+C`, в Generic Host также работает любая клавиша.
+
+В лабе 6 Преподаватель отвечает после постановки результата в очередь PostgreSQL. Его правило сохраняется при перезапуске. История читает очередь в фоне и отдаёт вчерашний результат после обработки всех шести пар. Если день не готов за четыре секунды, История возвращает HTTP 503.
+
+## Тесты
 
 ```powershell
-dotnet run --project HttpServices/Student --no-build
+dotnet test Truancy.Tests
+dotnet test Truancy.IntegrationTests
 ```
 
-Каждый Преподаватель выбирает своё правило при первом запросе семестра. Он читает вчерашние результаты из Истории и записывает сегодняшний результат по HTTP перед тем, как ответить Студенту. История разделяет результаты по идентификатору семестра. В HTTP-режиме они хранятся в памяти процесса Истории, а каждый запуск Студента начинает новый семестр. Режим с PostgreSQL и продолжением запускается из корневого проекта.
+Интеграционные тесты проверяют восстановление семестра и очередь. По умолчанию они поднимают PostgreSQL 16 через Docker. Для готового сервера задайте `TRUANCY_TEST_POSTGRES` со строкой подключения пользователя с правом создавать базы.
 
-Студент обрабатывает один день раз в пять секунд. Для быстрого прогона передайте `-- --DayIntervalMilliseconds 0`. Студента можно остановить через `Ctrl+C`, сервисы — закрыв их окна.
-
-## Лаба 6. Очередь
-
-Для очереди создайте отдельную базу PostgreSQL `truancy_queue`. Можно использовать тот же сервер, что и в лабе 4. Для локальной проверки подходят PostgreSQL 16 или 17. Пользователю подключения нужны права создавать таблицы и индексы и выполнять `SELECT`, `INSERT` и `UPDATE` в базе очереди. Docker необязателен.
-
-```powershell
-$env:QueueConnection = 'Host=localhost;Database=truancy_queue;Username=postgres;Password=your_password'
-```
-
-С этой переменной запустите Историю и шесть Преподавателей по командам лабы 5. Дождитесь запуска Истории: она создаёт таблицу очереди. Студент запускается той же командой и обращается к Преподавателям по HTTP.
-
-Преподаватель отвечает сразу после постановки результата в очередь. История обрабатывает записи в фоне. На HTTP-запрос о вчерашней паре она отвечает результатом, когда обработаны все шесть пар того дня. При неполном дне ожидание ограничено четырьмя секундами, после чего История возвращает HTTP 503. На первом дне результат за вчера всегда `false`.
+Сквозная проверка HTTP и очереди запускается через `pwsh -File Scripts/Test-Http.ps1`. Для неё нужна строка `QueueConnection`.

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Microsoft.Extensions.Configuration;
 using Truancy;
 
@@ -13,10 +12,6 @@ if (interval < 0)
 var teachers = Subjects.All.ToDictionary(
     subject => subject,
     subject => new Uri(configuration[$"Teachers:{subject}"] ?? SemesterHttp.TeacherUrl(subject)));
-var sessionId = Guid.NewGuid();
-var strategy = new ReconStrategy();
-var history = new History();
-var pleasure = 0;
 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
 using var stopping = new CancellationTokenSource();
 
@@ -29,45 +24,7 @@ void Stop(object? sender, ConsoleCancelEventArgs eventArgs)
 Console.CancelKeyPress += Stop;
 try
 {
-    Console.WriteLine($"Семестр {sessionId}");
-    for (var day = 1; day <= SemesterSimulator.SemesterDays; day++)
-    {
-        var plan = strategy.DecideDay(day, history);
-        var skipped = 0;
-        var path = SemesterHttp.LessonPath(sessionId, day);
-        foreach (var (subject, attended) in Subjects.All.Zip(plan))
-        {
-            using var response = await client.PostAsJsonAsync(
-                new Uri(teachers[subject], path), new Attendance(attended), stopping.Token);
-            response.EnsureSuccessStatusCode();
-            var asked = await response.Content.ReadFromJsonAsync<bool>(stopping.Token);
-
-            if (attended)
-            {
-                history.RecordAttended(day, subject, asked);
-            }
-            else
-            {
-                history.RecordSkipped(day, subject);
-                if (asked)
-                {
-                    Console.WriteLine($"День {day}: всего 0, в среднем 0{Environment.NewLine}Студент вылетел.");
-                    return 0;
-                }
-
-                skipped++;
-            }
-        }
-
-        pleasure += 1 + skipped;
-        Console.WriteLine($"День {day}: всего {pleasure}, в среднем {(double)pleasure / day:F2}");
-        if (day < SemesterSimulator.SemesterDays && interval > 0)
-        {
-            await Task.Delay(interval, stopping.Token);
-        }
-    }
-
-    Console.WriteLine("Семестр завершён.");
+    await new StudentSemester(client, teachers, interval).RunAsync(stopping.Token);
     return 0;
 }
 catch (OperationCanceledException) when (stopping.IsCancellationRequested)

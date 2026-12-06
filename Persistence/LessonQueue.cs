@@ -18,8 +18,30 @@ public sealed class LessonQueue(NpgsqlDataSource database)
             );
             CREATE INDEX IF NOT EXISTS truancy_lesson_pending
                 ON truancy_lesson_queue (session_id, day, subject) WHERE NOT processed;
+            CREATE TABLE IF NOT EXISTS truancy_teacher_seed (
+                session_id uuid NOT NULL,
+                subject text NOT NULL,
+                seed integer NOT NULL,
+                PRIMARY KEY (session_id, subject)
+            );
             """);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<int> GetTeacherSeedAsync(
+        Guid sessionId, Subject subject, int candidateSeed, CancellationToken cancellationToken)
+    {
+        await using var command = database.CreateCommand("""
+            INSERT INTO truancy_teacher_seed (session_id, subject, seed)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (session_id, subject)
+            DO UPDATE SET seed = truancy_teacher_seed.seed
+            RETURNING seed
+            """);
+        command.Parameters.AddWithValue(sessionId);
+        command.Parameters.AddWithValue(subject.ToString());
+        command.Parameters.AddWithValue(candidateSeed);
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
     public async Task<LessonObservation> EnqueueAsync(

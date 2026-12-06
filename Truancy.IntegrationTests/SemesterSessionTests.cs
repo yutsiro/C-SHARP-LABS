@@ -130,6 +130,12 @@ public sealed class SemesterSessionTests : IAsyncLifetime
         await queue.InitializeAsync(ct);
 
         var sessionId = Guid.NewGuid();
+        Assert.Equal(42, await queue.GetTeacherSeedAsync(sessionId, Subject.Calculus, 42, ct));
+        Assert.Equal(81, await queue.GetTeacherSeedAsync(sessionId, Subject.Physics, 81, ct));
+        await using var restartedDataSource = NpgsqlDataSource.Create(database.Database.GetConnectionString()!);
+        var restartedQueue = new LessonQueue(restartedDataSource);
+        Assert.Equal(42, await restartedQueue.GetTeacherSeedAsync(sessionId, Subject.Calculus, 99, ct));
+
         var observation = new LessonObservation(Attended: true, Asked: true);
         foreach (var subject in Subjects.All.SkipLast(1))
         {
