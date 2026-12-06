@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Truancy;
 
-public sealed class SemesterSessionService(SemesterDbContext database, ISkipStrategy strategy)
+public sealed class SemesterSessionService(SemesterDbContext database, ISkipStrategy strategy) : ISemesterSession
 {
     private readonly History _history = new();
     private SemesterSession _session = null!;

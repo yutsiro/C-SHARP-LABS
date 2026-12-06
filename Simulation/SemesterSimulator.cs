@@ -9,6 +9,7 @@ public sealed class SemesterSimulator
     private readonly ISkipStrategy _strategy;
     private readonly IStudentHistoryWriter _historyWriter;
     private readonly IReadOnlyStudentHistory _historyReader;
+    private readonly int? _dayLimit;
 
     private Dictionary<Subject, bool> _yesterdayAsked = new();
     private int _day;
@@ -21,20 +22,22 @@ public sealed class SemesterSimulator
         IRandomSource random,
         ISkipStrategy strategy,
         IStudentHistoryWriter historyWriter,
-        IReadOnlyStudentHistory historyReader)
+        IReadOnlyStudentHistory historyReader,
+        int? dayLimit = SemesterDays)
     {
         _teachers = teachers;
         _random = random;
         _strategy = strategy;
         _historyWriter = historyWriter;
         _historyReader = historyReader;
+        _dayLimit = dayLimit;
     }
 
     public int Day => _day;
     public int TotalPleasure => _totalPleasure;
     public bool Expelled => _expelled;
     public int ExpulsionDay => _expulsionDay;
-    public bool Finished => Expelled || Day >= SemesterDays;
+    public bool Finished => Expelled || Day >= _dayLimit;
     public double AveragePleasure => _day == 0 ? 0.0 : _totalPleasure / (double)_day;
 
     internal void Restore(int day, int totalPleasure, IReadOnlyDictionary<Subject, bool?> lastDay)

@@ -1,8 +1,15 @@
 using System.Collections.Concurrent;
 using System.Net;
+using Npgsql;
 using Truancy;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration["QueueConnection"] is { Length: > 0 } queueConnection)
+{
+    builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(queueConnection));
+    builder.Services.AddSingleton<LessonQueue>();
+}
+
 if (!Enum.TryParse<Subject>(builder.Configuration["Subject"], ignoreCase: true, out var subject)
     || !Enum.IsDefined(subject))
 {
@@ -21,6 +28,7 @@ builder.Services.AddHttpClient("History", client =>
 });
 
 var app = builder.Build();
+var queue = app.Services.GetService<LessonQueue>();
 var rules = new ConcurrentDictionary<Guid, Teacher>();
 
 app.MapPost(SemesterHttp.LessonRoute, async Task<IResult> (
@@ -51,6 +59,15 @@ app.MapPost(SemesterHttp.LessonRoute, async Task<IResult> (
         }
 
         var asked = teacher.WillAsk(yesterday, random);
+        if (queue is not null)
+        {
+            var queued = await queue.EnqueueAsync(
+                sessionId, day, subject, new LessonObservation(attendance.Attended, asked), cancellationToken);
+            return queued.Attended == attendance.Attended
+                ? TypedResults.Ok(queued.Asked)
+                : TypedResults.Conflict();
+        }
+
         using var response = await history.PutAsJsonAsync(
             SemesterHttp.ObservationPath(sessionId, day, subject),
             new LessonObservation(attendance.Attended, asked),
@@ -68,6 +85,10 @@ app.MapPost(SemesterHttp.LessonRoute, async Task<IResult> (
     catch (HttpRequestException)
     {
         return TypedResults.StatusCode(502);
+    }
+    catch (NpgsqlException)
+    {
+        return TypedResults.StatusCode(503);
     }
     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
     {

@@ -15,7 +15,7 @@ public sealed class DayLoopService(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var session = scope.ServiceProvider.GetRequiredService<SemesterSessionService>();
+            var session = scope.ServiceProvider.GetRequiredService<ISemesterSession>();
             await session.InitializeAsync(resume, stoppingToken);
             var simulator = session.Simulator;
 
