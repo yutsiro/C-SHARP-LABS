@@ -19,10 +19,7 @@ internal sealed class StudentSemester(HttpClient client, IReadOnlyDictionary<Sub
             var path = SemesterHttp.LessonPath(sessionId, day);
             foreach (var (subject, attended) in Subjects.All.Zip(plan))
             {
-                using var response = await client.PostAsJsonAsync(
-                    new Uri(teachers[subject], path), new Attendance(attended), cancellationToken);
-                response.EnsureSuccessStatusCode();
-                var asked = await response.Content.ReadFromJsonAsync<bool>(cancellationToken);
+                var asked = await AskAsync(subject, path, attended, cancellationToken);
 
                 dayPleasure.RecordLesson(attended, asked);
                 if (attended)
@@ -49,5 +46,36 @@ internal sealed class StudentSemester(HttpClient client, IReadOnlyDictionary<Sub
         }
 
         Console.WriteLine("Семестр завершён.");
+    }
+
+    private async Task<bool> AskAsync(Subject subject, string path, bool attended, CancellationToken cancellationToken)
+    {
+        var address = new Uri(teachers[subject], path);
+        var attendance = new Attendance(attended);
+        var delay = 250;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var response = await client.PostAsJsonAsync(address, attendance, cancellationToken);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<bool>(cancellationToken);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                Console.Error.WriteLine($"Превышено время ожидания ответа по {subject}.");
+            }
+            catch (HttpRequestException exception) when (exception.StatusCode is null
+                or System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests
+                or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.ServiceUnavailable
+                or System.Net.HttpStatusCode.GatewayTimeout)
+            {
+                Console.Error.WriteLine($"Временный сбой по {subject}: {exception.Message}");
+            }
+
+            await Task.Delay(delay, cancellationToken);
+            delay = Math.Min(delay * 2, 5000);
+        }
     }
 }
