@@ -40,8 +40,6 @@ function Test-HttpMode([bool]$queue) {
     else { Remove-Item Env:QueueConnection -ErrorAction SilentlyContinue }
     $env:HistoryUrl = $historyBase
     try {
-        $servers += Start-CheckProcess "history-$queue" @('HttpServices/History/bin/Debug/net8.0/Truancy.HttpHistory.dll', '--urls', $historyBase)
-        Wait-Http $historyPort
         for ($i = 0; $i -lt $subjects.Count; $i++) {
             $subject = $subjects[$i]
             $teacherBase = "http://127.0.0.1:$($ports[$i+1])"
@@ -49,6 +47,8 @@ function Test-HttpMode([bool]$queue) {
             $servers += Start-CheckProcess "$subject-$queue" @('HttpServices/Teacher/bin/Debug/net8.0/Truancy.HttpTeacher.dll', '--Subject', $subject, '--urls', $teacherBase)
         }
         foreach ($port in $ports | Select-Object -Skip 1) { Wait-Http $port }
+        $servers += Start-CheckProcess "history-$queue" @('HttpServices/History/bin/Debug/net8.0/Truancy.HttpHistory.dll', '--urls', $historyBase)
+        Wait-Http $historyPort
         $sessionId = [guid]::NewGuid()
         $history = "$historyBase/sessions/$sessionId/days"
         $previous = "$history/2/lessons/Calculus/previous"

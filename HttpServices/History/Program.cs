@@ -18,7 +18,7 @@ var app = builder.Build();
 var queue = app.Services.GetService<LessonQueue>();
 if (queue is not null)
 {
-    await queue.InitializeAsync(CancellationToken.None);
+    await queue.EnsureReadyAsync(app.Lifetime.ApplicationStopping);
 }
 
 app.MapHistory(queue);

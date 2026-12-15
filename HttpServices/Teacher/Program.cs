@@ -26,7 +26,13 @@ builder.Services.AddHttpClient("History", client =>
 });
 
 var app = builder.Build();
+var queue = app.Services.GetService<LessonQueue>();
+if (queue is not null)
+{
+    await queue.EnsureReadyAsync(app.Lifetime.ApplicationStopping);
+}
+
 var lessons = new TeacherLessons(
-    subject, app.Services.GetRequiredService<IHttpClientFactory>(), app.Services.GetService<LessonQueue>());
+    subject, app.Services.GetRequiredService<IHttpClientFactory>(), queue);
 app.MapPost(SemesterHttp.LessonRoute, lessons.RecordAsync);
 app.Run();

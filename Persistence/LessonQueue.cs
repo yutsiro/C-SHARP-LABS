@@ -6,7 +6,11 @@ public sealed class LessonQueue(NpgsqlDataSource database)
 {
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        await using var command = database.CreateCommand("""
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT pg_advisory_xact_lock(hashtext('truancy_lesson_queue'));
             CREATE TABLE IF NOT EXISTS truancy_lesson_queue (
                 session_id uuid NOT NULL,
                 day integer NOT NULL,
@@ -24,8 +28,26 @@ public sealed class LessonQueue(NpgsqlDataSource database)
                 seed integer NOT NULL,
                 PRIMARY KEY (session_id, subject)
             );
-            """);
+            """;
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task EnsureReadyAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try
+            {
+                await InitializeAsync(cancellationToken);
+                return;
+            }
+            catch (NpgsqlException exception) when (exception.IsTransient)
+            {
+                Console.Error.WriteLine("Ожидание подключения к очереди PostgreSQL.");
+                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            }
+        }
     }
 
     public async Task<int> GetTeacherSeedAsync(
