@@ -30,6 +30,8 @@ public sealed class History : IReadOnlyStudentHistory, IStudentHistoryWriter
     public bool? WasAsked(int day, Subject subject) =>
         day - 1 < _asked.Count ? _asked[day - 1].GetValueOrDefault(subject) : null;
 
+    internal IReadOnlyDictionary<Subject, bool?> AtDay(int day) => _asked[day - 1];
+
     private void EnsureDay(int day)
     {
         while (_asked.Count < day)

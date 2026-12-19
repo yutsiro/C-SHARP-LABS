@@ -19,7 +19,7 @@ public static class TeacherFactory
     public static Dictionary<Subject, Teacher> CreateTeachers(IRandomSource random) =>
         Subjects.All.ToDictionary(subject => subject, _ => CreateTeacher(random));
 
-    private static Teacher CreateTeacher(IRandomSource random)
+    public static Teacher CreateTeacher(IRandomSource random)
     {
         var rules = Enum.GetValues<TeacherRule>();
         var rule = rules[random.Next(rules.Length)];
